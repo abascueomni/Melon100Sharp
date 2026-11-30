@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 public class Database
 {
     private readonly string _connectionString = "Data Source=melon.db";
-
+    internal string ConnectionString => _connectionString;
     public void Initialize()
     {
         using var connection = new SqliteConnection(_connectionString);
