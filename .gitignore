@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio / VS Code
+.vs/
+.vscode/
+
+# User-specific files
+*.user
+*.suo
+
+# Local application data
+melon.db
+collector.log
+
+# Environment / secrets
+.env
+*.local.json
