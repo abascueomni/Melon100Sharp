@@ -1,18 +1,21 @@
 # Melon100Sharp
 
-A C#/.NET application that collects the Melon Top 100 hourly chart and stores historical rankings in SQLite.
+A C#/.NET application that collects the Melon Top 100 hourly chart, stores historical rankings in SQLite, and uses OpenAI to answer questions about chart history.
 
 This project is a C# rewrite of an earlier Python implementation, with the goal of building a more complete .NET application around the collected chart data.
 
 ## Current Features
 
 - Retrieves the Melon Top 100 hourly chart from Melon's mobile API
-- Deserializes the JSON response into strongly typed C# models
-- Stores songs and chart history in SQLite
+- Deserializes JSON responses into strongly typed C# models
+- Stores songs and historical rankings in SQLite
 - Prevents duplicate chart records
 - Logs collection activity and errors
 - Runs automatically on an hourly schedule using Windows Task Scheduler
 - Preserves historical chart data collected by the original Python application
+- Queries historical chart data using date ranges and ranking thresholds
+- Uses OpenAI's Responses API to answer natural-language questions about collected chart data
+- Supports AI function calling to retrieve collection statistics, chart entries, and historical rankings
 
 ## Technology
 
@@ -22,32 +25,50 @@ This project is a C# rewrite of an earlier Python implementation, with the goal 
 - `System.Text.Json`
 - SQLite
 - `Microsoft.Data.Sqlite`
+- OpenAI .NET SDK
+- OpenAI Responses API
 - Windows Task Scheduler
 
 ## Architecture
 
-The current application is a small console application with separate responsibilities for API access, database operations, logging, and JSON models.
+The application is a console application with separate responsibilities for chart collection, API access, database operations, logging, historical queries, and AI-powered analysis.
 
 ```text
-Windows Task Scheduler
-        |
-        v
 Melon100Sharp
-        |
-        +---- MelonClient
-        |        |
-        |        v
-        |    Melon Chart API
-        |
-        +---- Database
-        |        |
-        |        v
-        |    SQLite
-        |
-        +---- CollectorLogger
-                 |
-                 v
-            collector.log
+     |
+     +---- Collector
+     |        |
+     |        v
+     |    MelonClient
+     |        |
+     |        v
+     |    Melon Chart API
+     |
+     +---- Database
+     |        |
+     |        v
+     |      SQLite
+     |
+     +---- CollectorLogger
+     |        |
+     |        v
+     |    collector.log
+     |
+     +---- ChartQueries
+     |        |
+     |        v
+     |      SQLite
+     |
+     +---- MelonAnalyst
+              |
+              v
+        OpenAI Responses API
+              |
+              v
+         Function Calling
+              |
+              v
+         ChartQueries
 ```
 
 ## Database
@@ -72,6 +93,18 @@ Stores a song's ranking at each collected chart time.
 
 The combination of `song_id` and `chart_time` uniquely identifies a chart record, allowing repeated collection of the same chart to be safely ignored.
 
+## Historical Analysis
+
+The application provides a query layer for accessing collected chart data.
+
+Available queries include:
+
+- **Collection Information:** Returns the number of unique songs, historical rankings, chart snapshots, and the date range covered by the database.
+- **Chart Entries:** Identifies songs entering a specified ranking threshold during a date range, such as songs entering the Top 10.
+- **Chart History:** Retrieves historical chart rankings across a specified date range.
+
+These queries are also available to the AI analysis layer through OpenAI function calling. The model can select the appropriate query based on a natural-language question, while the application executes the underlying database operations.
+
 ## Running Locally
 
 From the project directory:
@@ -80,21 +113,29 @@ From the project directory:
 dotnet run
 ```
 
-The application will:
+By default, the application:
 
-1. Initialize the SQLite database if necessary.
-2. Request the current Melon Top 100 chart.
-3. Save the chart data.
-4. Write collection results to `collector.log`.
+1. Initializes the SQLite database if necessary.
+2. Requests the current Melon Top 100 chart.
+3. Saves the chart data.
+4. Writes collection results to `collector.log`.
+
+### AI Analysis Mode
+
+To ask questions about collected chart history:
+
+```powershell
+dotnet run -- --ask
+```
+
+The application requires an `OPENAI_API_KEY` environment variable for AI analysis.
+
+The AI analysis layer uses the OpenAI Responses API with `gpt-5.4-mini` and exposes read-only database queries through function calling. The API key is accessed locally through the environment and is not included in the application source.
 
 ## Scheduled Collection
 
-The collector is currently scheduled through Windows Task Scheduler to run hourly.
+The collector is scheduled through Windows Task Scheduler to run hourly.
 
 The scheduled task executes the compiled .NET application through `dotnet.exe` and uses the project directory as its working directory.
 
-## Project Status
-
-The basic collector is complete and running successfully.
-
-Future development may include querying the collected chart history, exposing the data through an API, adding an AI-powered query layer, and eventually deploying parts of the application to Azure.
+Collection runs by default when no command-line arguments are supplied,
