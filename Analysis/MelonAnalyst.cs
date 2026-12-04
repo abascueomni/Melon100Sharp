@@ -85,7 +85,43 @@ public class MelonAnalyst
         """u8.ToArray()),
         strictModeEnabled: false
     );
-    
+    private static readonly FunctionTool ArtistPerformanceTool =
+    ResponseTool.CreateFunctionTool(
+        functionName: "get_artist_performance",
+        functionDescription:
+            "Analyze an artist's performance on the Melon chart over a date range. " +
+            "Dates must use the format yyyy.MM.dd HH:mm. " +
+            "If the user omits the year, assume the most relevant year in the collected chart data, " +
+            "not an arbitrary historical year. Use get_collection_info if needed " +
+            "to determine the collection's date range. " +
+            "Returns distinct songs, best peak rank, total chart appearances, " +
+            "Top 5 appearances, Top 10 appearances, and a breakdown for each song. " +
+            "Appearances count individual song placements in collected chart snapshots, " +
+            "not continuous time or unique snapshots. " +
+            "Artist matching is case-insensitive and supports partial artist names, " +
+            "including names with Korean aliases.",
+        functionParameters: BinaryData.FromBytes("""
+        {
+            "type": "object",
+            "properties": {
+                "artist": {
+                    "type": "string",
+                    "description": "Artist name to search for, such as RESCENE"
+                },
+                "start_date": {
+                    "type": "string",
+                    "description": "Beginning of the date range, format yyyy.MM.dd HH:mm"
+                },
+                "end_date": {
+                    "type": "string",
+                    "description": "End of the date range, format yyyy.MM.dd HH:mm"
+                }
+            },
+            "required": ["artist", "start_date", "end_date"]
+        }
+        """u8.ToArray()),
+        strictModeEnabled: false
+    );
     public MelonAnalyst(ChartQueries queries)
     {
         _queries = queries;
@@ -112,7 +148,7 @@ public class MelonAnalyst
 
             var options = new CreateResponseOptions(Model, inputItems)
             {
-                Tools = { CollectionInfoTool, ChartEntriesTool, ChartHistoryTool }
+                Tools = { CollectionInfoTool, ChartEntriesTool, ChartHistoryTool, ArtistPerformanceTool }
             };
 
             var result = await _client.CreateResponseAsync(options);
@@ -173,6 +209,30 @@ public class MelonAnalyst
                             var history = _queries.GetChartHistory(startDate, endDate);
 
                             functionOutput = JsonSerializer.Serialize(history);
+                            break;
+                        }
+                        case "get_artist_performance":
+                        {
+                            using var arguments = JsonDocument.Parse(
+                                functionCall.FunctionArguments);
+
+                            var root = arguments.RootElement;
+
+                            string artist = root.GetProperty("artist").GetString()
+                                ?? throw new ArgumentException("Missing artist.");
+
+                            string startDate = root.GetProperty("start_date").GetString()
+                                ?? throw new ArgumentException("Missing start_date.");
+
+                            string endDate = root.GetProperty("end_date").GetString()
+                                ?? throw new ArgumentException("Missing end_date.");
+
+                            var performance = _queries.GetArtistPerformance(
+                                artist,
+                                startDate,
+                                endDate);
+
+                            functionOutput = JsonSerializer.Serialize(performance);
                             break;
                         }
                         default:

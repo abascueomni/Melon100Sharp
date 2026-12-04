@@ -165,4 +165,74 @@ public class ChartQueries
             Results = results
         };
     }
+    public ArtistPerformance GetArtistPerformance(
+        string artist,
+        string startDate,
+        string endDate)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT
+                s.song_id,
+                s.title,
+                COUNT(*) AS chart_appearances,
+                MIN(h.rank) AS peak_rank,
+                SUM(CASE WHEN h.rank <= 5 THEN 1 ELSE 0 END)
+                    AS top_5_appearances,
+                SUM(CASE WHEN h.rank <= 10 THEN 1 ELSE 0 END)
+                    AS top_10_appearances
+            FROM ChartHistory h
+            JOIN Songs s ON h.song_id = s.song_id
+            WHERE h.chart_time BETWEEN $start_date AND $end_date
+            AND lower(s.artists) LIKE '%' || lower($artist) || '%'
+            GROUP BY s.song_id, s.title
+            ORDER BY peak_rank, s.title
+            """;
+
+        command.Parameters.AddWithValue("$artist", artist);
+        command.Parameters.AddWithValue("$start_date", startDate);
+        command.Parameters.AddWithValue("$end_date", endDate);
+
+        var result = new ArtistPerformance
+        {
+            Artist = artist,
+            StartDate = startDate,
+            EndDate = endDate
+        };
+
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            var song = new ArtistSongPerformance
+            {
+                SongId = reader.GetInt32(0),
+                Title = reader.GetString(1),
+                ChartAppearances = reader.GetInt32(2),
+                PeakRank = reader.GetInt32(3),
+                Top5Appearances = reader.GetInt32(4),
+                Top10Appearances = reader.GetInt32(5)
+            };
+
+            result.Songs.Add(song);
+
+            result.ChartAppearances += song.ChartAppearances;
+            result.Top5Appearances += song.Top5Appearances;
+            result.Top10Appearances += song.Top10Appearances;
+
+            if (result.PeakRank is null ||
+                song.PeakRank < result.PeakRank)
+            {
+                result.PeakRank = song.PeakRank;
+            }
+        }
+
+        result.DistinctSongs = result.Songs.Count;
+
+        return result;
+    }
 }
